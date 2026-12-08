@@ -46,6 +46,12 @@ public class AuthDto {
         private String name;
         private String token;
         private String refreshToken;
+        /**
+         * 관리자 여부(ADMIN_EMAILS). 화면이 관리자 메뉴를 보일지 정하는 데만 쓴다 —
+         * 권한 검사는 관리자 API마다 AdminGuard가 따로 한다. 예전 웹은 관리자 API를 불러 보고
+         * 403이면 일반 사용자로 봤다.
+         */
+        private boolean admin;
     }
 
     @Getter
