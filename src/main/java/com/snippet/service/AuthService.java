@@ -6,6 +6,7 @@ import com.snippet.entity.User;
 import com.snippet.repository.RefreshTokenRepository;
 import com.snippet.repository.UserRepository;
 import com.snippet.exception.TooManyAttemptsException;
+import com.snippet.security.AdminGuard;
 import com.snippet.security.EmailCodeSendLimiter;
 import com.snippet.security.JwtTokenProvider;
 import com.snippet.security.LoginAttemptLimiter;
@@ -29,6 +30,7 @@ public class AuthService {
     private final EmailVerificationStore verificationStore;
     private final LoginAttemptLimiter loginAttemptLimiter;
     private final EmailCodeSendLimiter emailCodeSendLimiter;
+    private final AdminGuard adminGuard;
     private final long refreshTokenValidityTime;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -51,6 +53,7 @@ public class AuthService {
             EmailVerificationStore verificationStore,
             LoginAttemptLimiter loginAttemptLimiter,
             EmailCodeSendLimiter emailCodeSendLimiter,
+            AdminGuard adminGuard,
             @Value("${jwt.refresh-token-validity-in-milliseconds:2592000000}") long refreshTokenValidityTime) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -60,6 +63,7 @@ public class AuthService {
         this.verificationStore = verificationStore;
         this.loginAttemptLimiter = loginAttemptLimiter;
         this.emailCodeSendLimiter = emailCodeSendLimiter;
+        this.adminGuard = adminGuard;
         this.refreshTokenValidityTime = refreshTokenValidityTime;
     }
 
@@ -115,7 +119,8 @@ public class AuthService {
         String token = jwtTokenProvider.createToken(savedUser.getEmail());
         String refreshToken = issueRefreshToken(savedUser);
 
-        return new AuthDto.AuthResponse(savedUser.getId(), savedUser.getEmail(), savedUser.getName(), token, refreshToken);
+        return new AuthDto.AuthResponse(savedUser.getId(), savedUser.getEmail(), savedUser.getName(), token, refreshToken,
+                adminGuard.isAdminEmail(savedUser.getEmail()));
     }
 
     @Transactional
@@ -148,7 +153,8 @@ public class AuthService {
         String token = jwtTokenProvider.createToken(user.getEmail());
         String refreshToken = issueRefreshToken(user);
 
-        return new AuthDto.AuthResponse(user.getId(), user.getEmail(), user.getName(), token, refreshToken);
+        return new AuthDto.AuthResponse(user.getId(), user.getEmail(), user.getName(), token, refreshToken,
+                adminGuard.isAdminEmail(user.getEmail()));
     }
 
     @Transactional(readOnly = true)
@@ -157,7 +163,8 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 사용자입니다."));
         // 리프레시 토큰은 기기별로 발급되므로 조회 응답에 포함하지 않는다.
-        return new AuthDto.AuthResponse(user.getId(), user.getEmail(), user.getName(), token, null);
+        return new AuthDto.AuthResponse(user.getId(), user.getEmail(), user.getName(), token, null,
+                adminGuard.isAdminEmail(user.getEmail()));
     }
 
     /**

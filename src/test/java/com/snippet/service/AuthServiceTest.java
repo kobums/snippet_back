@@ -5,6 +5,7 @@ import com.snippet.entity.User;
 import com.snippet.exception.TooManyAttemptsException;
 import com.snippet.repository.RefreshTokenRepository;
 import com.snippet.repository.UserRepository;
+import com.snippet.security.AdminGuard;
 import com.snippet.security.EmailCodeSendLimiter;
 import com.snippet.security.JwtTokenProvider;
 import com.snippet.security.LoginAttemptLimiter;
@@ -15,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,6 +32,7 @@ class AuthServiceTest {
     private EmailService emailService;
     private EmailVerificationStore verificationStore;
     private AuthService authService;
+    private JwtTokenProvider jwtTokenProvider;
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
 
     @BeforeEach
@@ -37,9 +40,10 @@ class AuthServiceTest {
         userRepository = mock(UserRepository.class);
         emailService = mock(EmailService.class);
         verificationStore = new EmailVerificationStore();
+        jwtTokenProvider = mock(JwtTokenProvider.class);
         authService = new AuthService(userRepository, mock(RefreshTokenRepository.class), encoder,
-                mock(JwtTokenProvider.class), emailService, verificationStore,
-                new LoginAttemptLimiter(), new EmailCodeSendLimiter(), 2592000000L);
+                jwtTokenProvider, emailService, verificationStore,
+                new LoginAttemptLimiter(), new EmailCodeSendLimiter(), new AdminGuard("Admin@Example.com"), 2592000000L);
     }
 
     @Test
@@ -84,5 +88,19 @@ class AuthServiceTest {
                 .isInstanceOf(TooManyAttemptsException.class);
 
         verify(emailService).sendVerificationCode(eq("new@b.c"), anyString());
+    }
+
+    @Test
+    void meReportsAdminFlagFromAdminEmails() {
+        // ADMIN_EMAILS와 대소문자가 달라도 관리자로 본다
+        User admin = User.builder().email("admin@example.com").password("x").name("관리자").build();
+        User member = User.builder().email("member@example.com").password("x").name("회원").build();
+        when(jwtTokenProvider.getUserEmailFromToken("admin-token")).thenReturn("admin@example.com");
+        when(jwtTokenProvider.getUserEmailFromToken("member-token")).thenReturn("member@example.com");
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        when(userRepository.findByEmail("member@example.com")).thenReturn(Optional.of(member));
+
+        assertThat(authService.getMe("admin-token").isAdmin()).isTrue();
+        assertThat(authService.getMe("member-token").isAdmin()).isFalse();
     }
 }
