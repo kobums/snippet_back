@@ -103,4 +103,17 @@ class AuthServiceTest {
         assertThat(authService.getMe("admin-token").isAdmin()).isTrue();
         assertThat(authService.getMe("member-token").isAdmin()).isFalse();
     }
+
+    @Test
+    void loginResponseCarriesAdminFlagUnderJsonKeyAdmin() throws Exception {
+        // 웹은 응답의 "admin" 키를 읽는다. 필드 이름을 isAdmin으로 바꾸면 키가 조용히 달라지므로 키까지 확인한다.
+        User admin = User.builder().email("admin@example.com").password(encoder.encode("pw")).name("관리자").build();
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        when(jwtTokenProvider.createToken("admin@example.com")).thenReturn("token");
+
+        AuthDto.AuthResponse response = authService.login(new AuthDto.LoginRequest("admin@example.com", "pw"), "1.1.1.1");
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(response);
+
+        assertThat(json).contains("\"admin\":true").doesNotContain("isAdmin");
+    }
 }

@@ -5,8 +5,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 관리자 판별 — 역할(role) 컬럼 없이 ADMIN_EMAILS 환경변수(콤마 구분)로 관리자 이메일을 지정한다.
@@ -15,14 +16,14 @@ import java.util.Locale;
 @Component
 public class AdminGuard {
 
-    private final List<String> adminEmails;
+    private final Set<String> adminEmails;
 
     public AdminGuard(@Value("${ADMIN_EMAILS:}") String adminEmails) {
         this.adminEmails = Arrays.stream(adminEmails.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .map(s -> s.toLowerCase(Locale.ROOT))
-                .toList();
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public boolean isAdmin(CustomUserDetails userDetails) {
