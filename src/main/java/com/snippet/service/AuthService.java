@@ -10,6 +10,7 @@ import com.snippet.security.AdminGuard;
 import com.snippet.security.EmailCodeSendLimiter;
 import com.snippet.security.JwtTokenProvider;
 import com.snippet.security.LoginAttemptLimiter;
+import com.snippet.util.ReservedEmailDomain;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -76,6 +77,10 @@ public class AuthService {
         String email = request.getEmail();
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("이메일을 입력해주세요.");
+        }
+        // example.com·.local 같은 예약 도메인은 메일을 받을 수 없어 보내 봐야 반송만 된다.
+        if (ReservedEmailDomain.isReserved(email)) {
+            throw new IllegalArgumentException("메일을 받을 수 있는 이메일 주소를 입력해주세요.");
         }
         // 가입 여부 확인보다 먼저 제한해 두 경우의 응답이 같게 한다.
         EmailCodeSendLimiter.Rejection rejection = emailCodeSendLimiter.tryAcquire(email, clientIp);
