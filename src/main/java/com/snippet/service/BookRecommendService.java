@@ -31,7 +31,7 @@ public class BookRecommendService {
         List<Long> ownedIds = userBookRepository.findBookIdsByUserId(userId);
         if (ownedIds.isEmpty()) ownedIds = List.of(-1L); // JPA IN (empty) 방지
 
-        // 선호 카테고리 산출: 완독 + 별점 4~5점 책 카테고리 우선
+        // 선호 카테고리: 서재에 많이 담긴 카테고리 상위 3개
         List<String> preferredCategories = buildPreferredCategories(userId);
 
         List<BookRecommendDto> results = new ArrayList<>();
