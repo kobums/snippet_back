@@ -105,7 +105,9 @@ com.snippet
 - CORS: `CORS_ALLOWED_ORIGINS` 환경변수
 
 ## Flyway 마이그레이션
-V1~V35까지 적용. `src/main/resources/db/migration/` 참조.
+V1~V36까지 적용. `src/main/resources/db/migration/` 참조.
+V36은 사용자 FK 컬럼 이름 정리(`rt_user_id`→`rt_user`, `rg_userid`→`rg_user`) — 적용 뒤에는 이전 버전 서버가
+기동하지 못하므로, 이전 이미지로 되돌릴 땐 V36 파일 주석의 되돌리기 SQL을 먼저 실행한다.
 
 ⚠️ `user_tb`를 참조하는 FK를 새로 추가할 때는 반드시 `ON DELETE CASCADE`(또는 의도적으로
 `SET NULL`)를 명시할 것. 기본값 RESTRICT로 두면 회원 탈퇴가 전부 실패한다 (V30에서 수정).
@@ -131,6 +133,6 @@ V1~V35까지 적용. `src/main/resources/db/migration/` 참조.
 ## 컨벤션
 - API URL에 하이픈(-) 사용 금지 (camelCase 또는 소문자 연결)
 - 테이블명: `*_tb` 접미사
-- 컬럼명: `{테이블약어}_{이름}`
+- 컬럼명: `{테이블약어}_{이름}` (접두사 뒤 밑줄 없음). 사용자 FK는 `{테이블약어}_user`
 - JPA ddl-auto: `validate` (스키마 변경은 Flyway로만)
 - 서버 포트: 8008

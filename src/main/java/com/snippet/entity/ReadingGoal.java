@@ -9,7 +9,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "readinggoal_tb")
+@Table(name = "readinggoal_tb", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_readinggoal_user_year", columnNames = { "rg_user", "rg_year" })
+})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ReadingGoal {
@@ -20,7 +22,7 @@ public class ReadingGoal {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "rg_userid", nullable = false)
+    @JoinColumn(name = "rg_user", nullable = false)
     private User user;
 
     @Column(name = "rg_year", nullable = false)
