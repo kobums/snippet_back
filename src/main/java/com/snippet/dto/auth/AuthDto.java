@@ -17,13 +17,6 @@ public class AuthDto {
     }
 
     @Getter
-    @AllArgsConstructor
-    public static class RegisterResponse {
-        private String email;
-        private String message;
-    }
-
-    @Getter
     @NoArgsConstructor
     @AllArgsConstructor
     public static class EmailCodeRequest {
@@ -66,20 +59,5 @@ public class AuthDto {
     public static class RefreshResponse {
         private String token;
         private String refreshToken;
-    }
-
-    @Getter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class SendCodeRequest {
-        private String email;
-    }
-
-    @Getter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class VerifyCodeRequest {
-        private String email;
-        private String code;
     }
 }

@@ -38,8 +38,4 @@ public class SnippetSeen {
         this.snippet = snippet;
         this.seenDate = seenDate;
     }
-
-    public void updateSeenDate(LocalDate seenDate) {
-        this.seenDate = seenDate;
-    }
 }

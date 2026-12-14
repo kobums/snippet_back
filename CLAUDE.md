@@ -11,7 +11,7 @@
 
 ```
 com.snippet
-├── config/          # SecurityConfig, WebConfig
+├── config/          # SecurityConfig, CacheConfig, FirebaseConfig
 ├── controller/      # REST API 컨트롤러 (8개)
 ├── service/         # 비즈니스 로직 (10개)
 ├── repository/      # JPA Repository
