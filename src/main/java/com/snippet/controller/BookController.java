@@ -15,7 +15,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -84,14 +83,14 @@ public class BookController {
                 .coverUrl((String) body.getOrDefault("coverUrl", ""))
                 .affiliateUrl((String) body.getOrDefault("affiliateUrl", ""))
                 .publisher((String) body.get("publisher"))
-                .totalPage(body.get("totalPage") != null ? ((Number) body.get("totalPage")).intValue() : null)
-                .publicationDate(body.get("publicationDate") != null ? LocalDate.parse((String) body.get("publicationDate")) : null)
+                .totalPage(RequestValues.integer(body, "totalPage"))
+                .publicationDate(RequestValues.date(body, "publicationDate"))
                 .category((String) body.get("category"))
                 .build();
         return ResponseEntity.ok(bookService.create(book));
     }
 
-    @PutMapping("/{id}")
+    @RequestMapping(value = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
     public ResponseEntity<Book> update(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id, @RequestBody Map<String, Object> body) {
@@ -103,26 +102,8 @@ public class BookController {
                 (String) body.get("coverUrl"),
                 (String) body.get("affiliateUrl"),
                 (String) body.get("publisher"),
-                body.get("totalPage") != null ? ((Number) body.get("totalPage")).intValue() : null,
-                body.get("publicationDate") != null ? LocalDate.parse((String) body.get("publicationDate")) : null,
-                (String) body.get("category"));
-        return ResponseEntity.ok(updated);
-    }
-
-    @PatchMapping("/{id}")
-    public ResponseEntity<Book> patch(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @PathVariable Long id, @RequestBody Map<String, Object> body) {
-        adminGuard.check(userDetails);
-        Book updated = bookService.update(id,
-                (String) body.get("isbn"),
-                (String) body.get("title"),
-                (String) body.get("author"),
-                (String) body.get("coverUrl"),
-                (String) body.get("affiliateUrl"),
-                (String) body.get("publisher"),
-                body.get("totalPage") != null ? ((Number) body.get("totalPage")).intValue() : null,
-                body.get("publicationDate") != null ? LocalDate.parse((String) body.get("publicationDate")) : null,
+                RequestValues.integer(body, "totalPage"),
+                RequestValues.date(body, "publicationDate"),
                 (String) body.get("category"));
         return ResponseEntity.ok(updated);
     }

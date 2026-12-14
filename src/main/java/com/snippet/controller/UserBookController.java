@@ -1,11 +1,11 @@
 package com.snippet.controller;
 
-import com.snippet.dto.LibraryAddRequestDto;
-import com.snippet.dto.UserBookDto;
-import com.snippet.dto.MonthlyStatsDto;
-import com.snippet.dto.YearlyStatsDto;
 import com.snippet.dto.CategoryStatsDto;
+import com.snippet.dto.LibraryAddRequestDto;
+import com.snippet.dto.MonthlyStatsDto;
 import com.snippet.dto.ReadingInsightsDto;
+import com.snippet.dto.UserBookDto;
+import com.snippet.dto.YearlyStatsDto;
 import com.snippet.security.CustomUserDetails;
 import com.snippet.service.UserBookService;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +48,7 @@ public class UserBookController {
         return ResponseEntity.ok(userBookId);
     }
 
-    @PutMapping("/{id}")
+    @RequestMapping(value = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
     public ResponseEntity<UserBookDto> update(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id,
@@ -58,27 +57,10 @@ public class UserBookController {
         UserBookDto updated = userBookService.update(id, userId,
                 (String) body.get("type"),
                 (String) body.get("status"),
-                body.get("readPage") != null ? ((Number) body.get("readPage")).intValue() : null,
+                RequestValues.integer(body, "readPage"),
                 (String) body.get("startDate"),
                 (String) body.get("endDate"),
-                body.get("rating") != null ? ((Number) body.get("rating")).intValue() : null,
-                (String) body.get("returnDate"));
-        return ResponseEntity.ok(updated);
-    }
-
-    @PatchMapping("/{id}")
-    public ResponseEntity<UserBookDto> patch(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @PathVariable Long id,
-            @RequestBody Map<String, Object> body) {
-        Long userId = userDetails.getUser().getId();
-        UserBookDto updated = userBookService.update(id, userId,
-                (String) body.get("type"),
-                (String) body.get("status"),
-                body.get("readPage") != null ? ((Number) body.get("readPage")).intValue() : null,
-                (String) body.get("startDate"),
-                (String) body.get("endDate"),
-                body.get("rating") != null ? ((Number) body.get("rating")).intValue() : null,
+                RequestValues.integer(body, "rating"),
                 (String) body.get("returnDate"));
         return ResponseEntity.ok(updated);
     }
@@ -102,9 +84,7 @@ public class UserBookController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
         Long userId = userDetails.getUser().getId();
-        YearMonth ym = (year != null && month != null)
-                ? YearMonth.of(year, month)
-                : YearMonth.now();
+        YearMonth ym = RequestValues.monthOrCurrent(year, month);
         return ResponseEntity.ok(userBookService.getUserBooksByMonth(userId, ym.getYear(), ym.getMonthValue()));
     }
 
@@ -120,9 +100,7 @@ public class UserBookController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
         Long userId = userDetails.getUser().getId();
-        YearMonth ym = (year != null && month != null)
-                ? YearMonth.of(year, month)
-                : YearMonth.now();
+        YearMonth ym = RequestValues.monthOrCurrent(year, month);
         return ResponseEntity.ok(userBookService.getProgressBooks(userId, ym.getYear(), ym.getMonthValue()));
     }
 
@@ -148,7 +126,7 @@ public class UserBookController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestParam(required = false) Integer year) {
         Long userId = userDetails.getUser().getId();
-        int targetYear = (year != null) ? year : LocalDate.now().getYear();
+        int targetYear = RequestValues.yearOrCurrent(year);
         return ResponseEntity.ok(userBookService.getMonthlyStats(userId, targetYear));
     }
 
@@ -170,7 +148,7 @@ public class UserBookController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestParam(required = false) Integer year) {
         Long userId = userDetails.getUser().getId();
-        int targetYear = (year != null) ? year : LocalDate.now().getYear();
+        int targetYear = RequestValues.yearOrCurrent(year);
         return ResponseEntity.ok(userBookService.getCategoryStats(userId, targetYear));
     }
 
@@ -182,7 +160,7 @@ public class UserBookController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestParam(required = false) Integer year) {
         Long userId = userDetails.getUser().getId();
-        int targetYear = (year != null) ? year : LocalDate.now().getYear();
+        int targetYear = RequestValues.yearOrCurrent(year);
         return ResponseEntity.ok(userBookService.getReadingInsights(userId, targetYear));
     }
 }
