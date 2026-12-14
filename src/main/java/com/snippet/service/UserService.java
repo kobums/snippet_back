@@ -1,6 +1,7 @@
 package com.snippet.service;
 
 import com.snippet.entity.User;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,8 +24,7 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public User findById(Long id) {
-        return userRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + id));
+        return userRepository.findById(id).orElseThrow(BadRequests.notFound("User", id));
     }
 
     @Transactional

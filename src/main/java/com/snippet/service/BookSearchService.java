@@ -5,9 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.snippet.dto.BookSearchDto;
 import com.snippet.exception.BookSearchUnavailableException;
 import com.snippet.util.NlRecordNormalizer;
+import com.snippet.util.RestTemplates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
@@ -15,7 +15,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.net.URI;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,7 +44,7 @@ public class BookSearchService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final RestTemplate restTemplate = createRestTemplate();
+    private final RestTemplate restTemplate = RestTemplates.bookApi();
 
     private final Yes24BookClient yes24;
 
@@ -232,13 +231,6 @@ public class BookSearchService {
             return message;
         }
         return message.replace(apiKey, "****");
-    }
-
-    private static RestTemplate createRestTemplate() {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(3));
-        factory.setReadTimeout(Duration.ofSeconds(8));
-        return new RestTemplate(factory);
     }
 
     /** 외부 API 호출 실패. 메시지는 인증키를 가린 상태로만 만든다. */

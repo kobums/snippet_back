@@ -9,11 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 public interface SnippetSeenRepository extends JpaRepository<SnippetSeen, Long> {
-
-    Optional<SnippetSeen> findByUserAndSnippetId(User user, Long snippetId);
 
     @Query("SELECT ss.snippet.id FROM SnippetSeen ss WHERE ss.user = :user AND ss.seenDate >= :cutoffDate")
     List<Long> findRecentlySeenSnippetIds(@Param("user") User user, @Param("cutoffDate") LocalDate cutoffDate);

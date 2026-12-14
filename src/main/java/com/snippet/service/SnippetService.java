@@ -14,13 +14,13 @@ import com.snippet.repository.SnippetRepository;
 import com.snippet.repository.SnippetSeenRepository;
 import com.snippet.repository.UserBookRepository;
 import com.snippet.repository.UserRepository;
+import com.snippet.util.TimeZones;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -37,7 +37,9 @@ public class SnippetService {
 
     private static final int DAILY_LIMIT = 5;
     private static final int SEEN_TTL_DAYS = 30;
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    /** remainingToday — 비로그인(또는 사용자 없음)은 하루 제한이 없다 */
+    private static final int UNLIMITED = -1;
+    private static final String SNIPPET_NOT_FOUND = "스니펫을 찾을 수 없습니다";
 
     private final SnippetRepository snippetRepository;
     private final SnippetArchiveRepository snippetArchiveRepository;
@@ -51,22 +53,21 @@ public class SnippetService {
         if (userId != null) {
             return getCardsForUser(count, excludeIds, userId);
         }
-        List<SnippetCardDto> cards = getRandomCards(count, excludeIds);
-        return SnippetCardsResponseDto.builder()
-                .cards(cards)
-                .remainingToday(-1)
-                .build();
+        return unlimitedRandomCards(count, excludeIds);
     }
 
-    @Transactional
+    private SnippetCardsResponseDto unlimitedRandomCards(int count, List<Long> excludeIds) {
+        List<SnippetCardDto> cards = getRandomCards(count, excludeIds);
+        return SnippetCardsResponseDto.builder().cards(cards).remainingToday(UNLIMITED).build();
+    }
+
     private SnippetCardsResponseDto getCardsForUser(int count, List<Long> excludeIds, Long userId) {
         User user = userRepository.findById(userId).orElse(null);
         if (user == null) {
-            List<SnippetCardDto> cards = getRandomCards(count, excludeIds);
-            return SnippetCardsResponseDto.builder().cards(cards).remainingToday(-1).build();
+            return unlimitedRandomCards(count, excludeIds);
         }
 
-        LocalDate today = LocalDate.now(KST);
+        LocalDate today = LocalDate.now(TimeZones.KST);
         SnippetDailyView dailyView = snippetDailyViewRepository.findByUserAndDate(user, today)
                 .orElse(null);
         int todayCount = dailyView != null ? dailyView.getCount() : 0;
@@ -89,7 +90,7 @@ public class SnippetService {
 
     private List<SnippetCardDto> getPersonalizedCards(int count, List<Long> requestExcludeIds, User user) {
         Long userId = user.getId();
-        LocalDate cutoffDate = LocalDate.now(KST).minusDays(SEEN_TTL_DAYS);
+        LocalDate cutoffDate = LocalDate.now(TimeZones.KST).minusDays(SEEN_TTL_DAYS);
 
         // 제외할 ID: 요청 excludeIds + 아카이브 + 서재 책 스니펫 + 30일 내 본 스니펫
         Set<Long> excludeSet = new HashSet<>();
@@ -168,8 +169,7 @@ public class SnippetService {
     // ==================== 아카이브 ====================
 
     public List<SnippetArchiveDto> getArchive(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다"));
+        User user = findUser(userId);
         return snippetArchiveRepository.findByUserOrderByCreateDateDesc(user)
                 .stream()
                 // 작성자가 나중에 비공개로 돌린 남의 밑줄은 보관함에서도 숨긴다
@@ -180,11 +180,10 @@ public class SnippetService {
 
     @Transactional
     public Long addArchive(Long userId, Long snippetId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다"));
+        User user = findUser(userId);
         Snippet snippet = snippetRepository.findById(snippetId)
                 .filter(s -> isVisibleTo(s, userId))
-                .orElseThrow(() -> new IllegalArgumentException("스니펫을 찾을 수 없습니다"));
+                .orElseThrow(() -> new IllegalArgumentException(SNIPPET_NOT_FOUND));
 
         if (snippetArchiveRepository.existsByUserAndSnippet(user, snippet)) {
             throw new IllegalStateException("이미 아카이브된 스니펫입니다");
@@ -201,16 +200,14 @@ public class SnippetService {
 
     @Transactional
     public void skipSnippet(Long userId, Long snippetId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다"));
-        Snippet snippet = snippetRepository.findById(snippetId)
-                .orElseThrow(() -> new IllegalArgumentException("스니펫을 찾을 수 없습니다"));
+        User user = findUser(userId);
+        Snippet snippet = findSnippet(snippetId);
         incrementDailyView(user);
         recordSeen(user, snippet);
     }
 
     private void incrementDailyView(User user) {
-        LocalDate today = LocalDate.now(KST);
+        LocalDate today = LocalDate.now(TimeZones.KST);
         SnippetDailyView dailyView = snippetDailyViewRepository.findByUserAndDate(user, today)
                 .orElse(null);
         if (dailyView == null) {
@@ -222,7 +219,17 @@ public class SnippetService {
     }
 
     private void recordSeen(User user, Snippet snippet) {
-        snippetSeenRepository.upsertSeen(user.getId(), snippet.getId(), LocalDate.now(KST));
+        snippetSeenRepository.upsertSeen(user.getId(), snippet.getId(), LocalDate.now(TimeZones.KST));
+    }
+
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다"));
+    }
+
+    private Snippet findSnippet(Long snippetId) {
+        return snippetRepository.findById(snippetId)
+                .orElseThrow(() -> new IllegalArgumentException(SNIPPET_NOT_FOUND));
     }
 
     /** 공개된 밑줄이거나 본인 기록이어야 카드·보관함에 보인다. */
@@ -232,10 +239,8 @@ public class SnippetService {
 
     @Transactional
     public void removeArchive(Long userId, Long snippetId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다"));
-        Snippet snippet = snippetRepository.findById(snippetId)
-                .orElseThrow(() -> new IllegalArgumentException("스니펫을 찾을 수 없습니다"));
+        User user = findUser(userId);
+        Snippet snippet = findSnippet(snippetId);
         snippetArchiveRepository.deleteByUserAndSnippet(user, snippet);
     }
 }

@@ -22,7 +22,7 @@ public class ReadingGoalController {
     public ResponseEntity<ReadingGoalDto> getGoal(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @RequestParam(required = false) Integer year) {
-        int targetYear = (year != null) ? year : LocalDate.now().getYear();
+        int targetYear = RequestValues.yearOrCurrent(year);
         return ResponseEntity.ok(
                 goalService.getGoal(userDetails.getUser().getId(), targetYear));
     }

@@ -2,6 +2,7 @@ package com.snippet.repository;
 
 import com.snippet.entity.Book;
 import com.snippet.entity.UserBook;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,7 +11,6 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface UserBookRepository extends JpaRepository<UserBook, Long> {
@@ -19,35 +19,17 @@ public interface UserBookRepository extends JpaRepository<UserBook, Long> {
     @Query("SELECT ub FROM UserBook ub JOIN FETCH ub.book WHERE ub.id = :id")
     Optional<UserBook> findByIdWithBook(@Param("id") Long id);
 
-    @Query("SELECT ub FROM UserBook ub JOIN FETCH ub.book")
-    List<UserBook> findAllWithBook();
-
     @Query("SELECT ub FROM UserBook ub JOIN FETCH ub.book WHERE ub.user.id = :userId AND ub.book = :book")
     Optional<UserBook> findByUser_IdAndBook(@Param("userId") Long userId, @Param("book") Book book);
 
     @Query("SELECT ub FROM UserBook ub JOIN FETCH ub.book WHERE ub.user.id = :userId")
     List<UserBook> findByUser_Id(@Param("userId") Long userId);
 
-    @Query("SELECT ub FROM UserBook ub JOIN FETCH ub.book WHERE ub.user.id = :userId ORDER BY ub.updateDate DESC")
-    List<UserBook> findByUser_IdOrderByUpdateDateDesc(@Param("userId") Long userId);
-
     /**
      * 페이지네이션 지원 - updateDate 내림차순 정렬 (JPQL로 변경하여 JOIN FETCH 적용)
      */
     @Query("SELECT ub FROM UserBook ub JOIN FETCH ub.book WHERE ub.user.id = :userId ORDER BY ub.updateDate DESC")
     List<UserBook> findByUser_IdPaginatedWithBook(@Param("userId") Long userId, Pageable pageable);
-
-    @Query("SELECT COUNT(ub) FROM UserBook ub WHERE ub.user.id = :userId AND ub.status = :status AND ub.updateDate >= :startDate AND ub.updateDate <= :endDate")
-    long countByUser_IdAndStatusAndUpdateDateBetween(
-            @Param("userId") Long userId,
-            @Param("status") String status,
-            @Param("startDate") LocalDateTime startDate,
-            @Param("endDate") LocalDateTime endDate);
-
-    long countByUser_IdAndStatus(Long userId, String status);
-
-    @Query("SELECT ub FROM UserBook ub JOIN FETCH ub.book WHERE ub.user.id = :userId AND ub.status = :status")
-    List<UserBook> findByUser_IdAndStatus(@Param("userId") Long userId, @Param("status") String status);
 
     /**
      * 활동 기간(startDate ~ endDate)이 해당 월과 겹치는 책 조회.

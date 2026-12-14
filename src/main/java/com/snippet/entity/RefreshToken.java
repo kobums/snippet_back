@@ -25,7 +25,7 @@ public class RefreshToken {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "rt_user_id", nullable = false)
+    @JoinColumn(name = "rt_user", nullable = false)
     private User user;
 
     @Column(name = "rt_token", nullable = false, unique = true, length = 512)

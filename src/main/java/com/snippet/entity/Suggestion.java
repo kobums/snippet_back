@@ -14,6 +14,11 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Suggestion {
 
+    /** s_status — 접수 직후 */
+    public static final String STATUS_PENDING = "PENDING";
+    /** s_status — 관리자 답변 시 상태를 따로 고르지 않으면 */
+    public static final String STATUS_COMPLETED = "COMPLETED";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "s_id")
@@ -47,7 +52,7 @@ public class Suggestion {
     @PrePersist
     protected void onCreate() {
         this.createDate = LocalDateTime.now();
-        if (this.status == null) this.status = "PENDING";
+        if (this.status == null) this.status = STATUS_PENDING;
     }
 
     @Builder

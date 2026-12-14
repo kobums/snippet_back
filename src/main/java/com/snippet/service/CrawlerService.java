@@ -2,16 +2,21 @@ package com.snippet.service;
 
 import com.snippet.entity.Book;
 import com.snippet.entity.Snippet;
+import com.snippet.entity.User;
 import com.snippet.repository.BookRepository;
 import com.snippet.repository.SnippetRepository;
+import com.snippet.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
 
 @Slf4j
 @Service
@@ -20,7 +25,7 @@ public class CrawlerService {
 
     private final BookRepository bookRepository;
     private final SnippetRepository snippetRepository;
-    private final com.snippet.repository.UserRepository userRepository;
+    private final UserRepository userRepository;
     /** 도서 정보 보강 — 알라딘 OpenAPI(ItemLookUp)가 2026-10-30 종료돼 YES24 제목 검색으로 바꿨다. */
     private final Yes24BookClient yes24;
 
@@ -28,12 +33,12 @@ public class CrawlerService {
      * 크롤링한 문장의 작성자 계정(로그인 불가 시스템 계정, V34 마이그레이션이 생성).
      * 예전엔 id=2(운영자 개인 계정)로 고정돼 크롤링 문장이 개인 독서 기록에 섞였다.
      */
-    @org.springframework.beans.factory.annotation.Value("${crawler.user-email}")
+    @Value("${crawler.user-email}")
     private String crawlerUserEmail;
 
     @Transactional
     public void crawlAladinSentences(int pagesToCrawl, int startPages) {
-        com.snippet.entity.User crawlerUser = userRepository.findByEmail(crawlerUserEmail)
+        User crawlerUser = userRepository.findByEmail(crawlerUserEmail)
                 .orElseThrow(() -> new IllegalStateException("크롤러 계정이 없습니다: " + crawlerUserEmail));
         int totalSaved = 0;
 
@@ -81,7 +86,7 @@ public class CrawlerService {
                     String publisher = "알라딘";
                     String category = "";
                     Integer totalPage = null;
-                    java.time.LocalDate publicationDate = java.time.LocalDate.of(2000, 1, 1);
+                    LocalDate publicationDate = LocalDate.of(2000, 1, 1);
 
                     Element coverA = section.selectFirst(".cover a");
                     if (coverA != null) {
@@ -121,8 +126,7 @@ public class CrawlerService {
                         if (!found.book().getPublisher().isEmpty()) publisher = found.book().getPublisher();
                         if (found.category() != null) category = found.category();
                         if (found.book().getTotalPage() > 0) totalPage = found.book().getTotalPage();
-                        java.time.LocalDate published = com.snippet.util.NlRecordNormalizer
-                                .compactDate(found.book().getPubDate().replace("-", ""));
+                        LocalDate published = found.publicationDate();
                         if (published != null) publicationDate = published;
                     }
 
@@ -134,7 +138,7 @@ public class CrawlerService {
                     final String finalPublisher = publisher;
                     final String finalCategory = category;
                     final Integer finalTotalPage = totalPage;
-                    final java.time.LocalDate finalPublicationDate = publicationDate;
+                    final LocalDate finalPublicationDate = publicationDate;
 
                     Book book = bookRepository.findByIsbn(finalIsbn)
                             .orElseGet(() -> bookRepository.save(Book.builder()
@@ -153,7 +157,7 @@ public class CrawlerService {
                         Snippet snippet = Snippet.builder()
                                 .book(book)
                                 .user(crawlerUser)
-                                .type("snippet")
+                                .type(Snippet.TYPE_SNIPPET)
                                 .isPublic(true)
                                 .text(text)
                                 .tag("Aladin")
@@ -168,7 +172,10 @@ public class CrawlerService {
 
                 Thread.sleep(5000);
             } catch (Exception e) {
+                // 한 페이지가 실패해도 다음 페이지는 계속 받는다
+                log.warn("알라딘 문장 크롤링 {}페이지 실패: {}", page, e.toString());
             }
         }
+        log.info("알라딘 문장 크롤링 끝: {}~{}페이지, 새 문장 {}개", startPages, pagesToCrawl, totalSaved);
     }
 }

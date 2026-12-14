@@ -11,8 +11,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +66,7 @@ public class PopularBookService {
 
     private static final String BASE_URL = "https://data4library.kr/api/loanItemSrch";
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     // 캐시 키에는 결과에 영향을 주는 모든 파라미터가 들어가야 한다.
     // (pageSize가 빠져 있으면 pageSize=1 응답이 캐시된 뒤 pageSize=20 요청도 1건만 반환)
@@ -147,8 +151,8 @@ public class PopularBookService {
         try {
             LocalDate start = LocalDate.parse(startDt, DATE_FMT);
             LocalDate end = endDt == null || endDt.isBlank() ? LocalDate.now() : LocalDate.parse(endDt, DATE_FMT);
-            return java.time.temporal.ChronoUnit.DAYS.between(start, end) > WEEKLY_MAX_DAYS;
-        } catch (java.time.format.DateTimeParseException e) {
+            return ChronoUnit.DAYS.between(start, end) > WEEKLY_MAX_DAYS;
+        } catch (DateTimeParseException e) {
             return false;
         }
     }
@@ -189,12 +193,11 @@ public class PopularBookService {
             addIfPresent(builder, "region", region);
             addIfPresent(builder, "dtl_region", dtlRegion);
 
-            java.net.URI uri = builder.encode().build().toUri();
+            URI uri = builder.encode().build().toUri();
             String raw = restTemplate.getForObject(uri, String.class);
 
             if (raw == null || raw.isBlank()) return List.of();
-            ObjectMapper mapper = new ObjectMapper();
-            JsonNode response = mapper.readTree(raw);
+            JsonNode response = JSON.readTree(raw);
 
             return parseJsonResponse(response);
 

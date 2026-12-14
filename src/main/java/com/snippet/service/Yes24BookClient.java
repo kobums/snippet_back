@@ -4,13 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.snippet.dto.BookSearchDto;
 import com.snippet.util.NlRecordNormalizer;
+import com.snippet.util.RestTemplates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
@@ -19,7 +19,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.net.URI;
-import java.time.Duration;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +49,7 @@ public class Yes24BookClient {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final RestTemplate restTemplate = createRestTemplate();
+    private final RestTemplate restTemplate = RestTemplates.bookApi();
 
     @Value("${yes24.api-key:}")
     private String apiKey;
@@ -129,7 +130,7 @@ public class Yes24BookClient {
             builder.queryParam("sex", sex);
         }
         JsonNode items = fetch(builder.encode().build().toUri()).path("items");
-        List<Bestseller> result = new java.util.ArrayList<>();
+        List<Bestseller> result = new ArrayList<>();
         int offset = (safePage - 1) * size;
         for (int i = 0; i < items.size(); i++) {
             Yes24Item item = toItem(items.get(i));
@@ -144,7 +145,7 @@ public class Yes24BookClient {
     public Optional<BookSearchService.IsbnLookup> lookupByIsbn(String isbn) {
         return lookupItem(isbn).map(item -> new BookSearchService.IsbnLookup(
                 item.book().getTotalPage() > 0 ? item.book().getTotalPage() : null,
-                NlRecordNormalizer.compactDate(item.book().getPubDate().replace("-", "")),
+                item.publicationDate(),
                 item.category()));
     }
 
@@ -219,6 +220,11 @@ public class Yes24BookClient {
 
     /** YES24 상품 한 건 — 검색 결과 형식 + 분류("국내도서>소설/시/희곡")·상품 링크. */
     public record Yes24Item(BookSearchDto book, String category, String link) {
+
+        /** 검색 결과의 pubDate("2026-11-05" 등)를 날짜로. 연·월뿐이거나 비면 null. */
+        public LocalDate publicationDate() {
+            return NlRecordNormalizer.compactDate(book.getPubDate().replace("-", ""));
+        }
     }
 
     static Yes24Item toItem(JsonNode item) {
@@ -316,13 +322,6 @@ public class Yes24BookClient {
         } catch (IOException | RuntimeException e) {
             return "";
         }
-    }
-
-    private static RestTemplate createRestTemplate() {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(3));
-        factory.setReadTimeout(Duration.ofSeconds(8));
-        return new RestTemplate(factory);
     }
 
     /** YES24 호출 실패 (한도 초과 429 포함). */

@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 
@@ -43,7 +44,7 @@ public class RecordController {
         return ResponseEntity.ok(recordId);
     }
 
-    @PutMapping("/{id}")
+    @RequestMapping(value = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
     public ResponseEntity<RecordDto> update(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id,
@@ -53,22 +54,7 @@ public class RecordController {
                 (String) body.get("type"),
                 (String) body.get("text"),
                 (String) body.get("tag"),
-                body.get("relatedPage") != null ? ((Number) body.get("relatedPage")).intValue() : null,
-                body.get("isPublic") instanceof Boolean isPublic ? isPublic : null);
-        return ResponseEntity.ok(updated);
-    }
-
-    @PatchMapping("/{id}")
-    public ResponseEntity<RecordDto> patch(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @PathVariable Long id,
-            @RequestBody Map<String, Object> body) {
-        Long userId = userDetails.getUser().getId();
-        RecordDto updated = recordService.update(id, userId,
-                (String) body.get("type"),
-                (String) body.get("text"),
-                (String) body.get("tag"),
-                body.get("relatedPage") != null ? ((Number) body.get("relatedPage")).intValue() : null,
+                RequestValues.integer(body, "relatedPage"),
                 body.get("isPublic") instanceof Boolean isPublic ? isPublic : null);
         return ResponseEntity.ok(updated);
     }
@@ -98,9 +84,7 @@ public class RecordController {
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month) {
         Long userId = userDetails.getUser().getId();
-        java.time.YearMonth ym = (year != null && month != null)
-                ? java.time.YearMonth.of(year, month)
-                : java.time.YearMonth.now();
+        YearMonth ym = RequestValues.monthOrCurrent(year, month);
         return ResponseEntity.ok(recordService.getMonthlyRecords(userId, type, ym.getYear(), ym.getMonthValue()));
     }
 }

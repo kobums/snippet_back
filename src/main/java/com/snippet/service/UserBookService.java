@@ -1,19 +1,21 @@
 package com.snippet.service;
 
-import com.snippet.dto.LibraryAddRequestDto;
-import com.snippet.dto.UserBookDto;
-import com.snippet.dto.MonthlyStatsDto;
-import com.snippet.dto.YearlyStatsDto;
 import com.snippet.dto.CategoryStatsDto;
+import com.snippet.dto.LibraryAddRequestDto;
+import com.snippet.dto.MonthlyStatsDto;
 import com.snippet.dto.ReadingInsightsDto;
+import com.snippet.dto.UserBookDto;
+import com.snippet.dto.YearlyStatsDto;
 import com.snippet.entity.Book;
 import com.snippet.entity.ReadingLog;
 import com.snippet.entity.User;
 import com.snippet.entity.UserBook;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.BookRepository;
 import com.snippet.repository.UserBookRepository;
 import com.snippet.repository.UserRepository;
 import com.snippet.util.ClientDateTimeParser;
+import com.snippet.util.MonthRange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -28,13 +30,22 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class UserBookService {
+
+    private static final String UNKNOWN = "Unknown";
+    /** 출판일을 끝내 못 찾은 책 (b_publicationdate는 예전 NOT NULL이라 채워 둔다) */
+    private static final LocalDate UNKNOWN_PUBLICATION_DATE = LocalDate.of(1970, 1, 1);
+    private static final DateTimeFormatter COMPACT_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final BookRepository bookRepository;
     private final UserBookRepository userBookRepository;
@@ -44,12 +55,7 @@ public class UserBookService {
 
     @Transactional(readOnly = true)
     public UserBookDto findById(Long id, Long userId) {
-        UserBook userBook = userBookRepository.findByIdWithBook(id)
-                .orElseThrow(() -> new IllegalArgumentException("UserBook not found: " + id));
-        if (!userBook.getUser().getId().equals(userId)) {
-            throw new IllegalArgumentException("Unauthorized");
-        }
-        return UserBookDto.from(userBook);
+        return UserBookDto.from(findOwnedWithBook(id, userId));
     }
 
     @Transactional
@@ -60,115 +66,123 @@ public class UserBookService {
             throw new IllegalArgumentException("isbn은 필수입니다");
         }
         Book book = bookRepository.findByIsbn(request.getIsbn())
-                .orElseGet(() -> {
-                    LocalDate pubDate = null;
-                    if (request.getPubDate() != null && !request.getPubDate().isEmpty()) {
-                        try {
-                            pubDate = LocalDate.parse(request.getPubDate(),
-                                    DateTimeFormatter.ofPattern("yyyyMMdd"));
-                        } catch (DateTimeParseException e) {
-                            try {
-                                pubDate = LocalDate.parse(request.getPubDate());
-                            } catch (DateTimeParseException e2) {
-                                // 연도만 온 경우("2005") 등 — 아래 ISBN 조회로 보완
-                            }
-                        }
-                    }
-
-                    String parsedAuthor = "Unknown";
-                    if (request.getAuthor() != null && !request.getAuthor().trim().isEmpty()) {
-                        String fullAuthor = request.getAuthor();
-                        String[] parts = fullAuthor.split(",");
-                        if (parts.length > 0) {
-                            String firstPart = parts[0].trim();
-                            if (firstPart.startsWith("저자:")) {
-                                parsedAuthor = firstPart.substring(3).trim();
-                            } else {
-                                parsedAuthor = firstPart;
-                            }
-                        }
-                    }
-
-                    int pages = (request.getTotalPage() != null) ? request.getTotalPage() : 0;
-                    // 분류는 검색 결과에 없어 새 책이면 항상 조회한다. 국립중앙도서관 검색 결과는 쪽수가 없고
-                    // 출판일도 연도뿐인 경우가 많아 같은 조회로 채운다 (YES24 상세 → ISBN 서지정보)
-                    String category = null;
-                    BookSearchService.IsbnLookup lookup =
-                            bookSearchService.lookupByIsbn(request.getIsbn()).orElse(null);
-                    if (lookup != null) {
-                        if (pages == 0 && lookup.totalPage() != null) {
-                            pages = lookup.totalPage();
-                        }
-                        if (pubDate == null) {
-                            pubDate = lookup.publicationDate();
-                        }
-                        category = lookup.category();
-                    }
-                    if (pubDate == null) {
-                        pubDate = LocalDate.of(1970, 1, 1);
-                    }
-
-                    Book newBook = Book.builder()
-                            .isbn(request.getIsbn() != null && !request.getIsbn().isEmpty() ? request.getIsbn() : "")
-                            .title(request.getTitle() != null ? request.getTitle() : "Unknown")
-                            .author(parsedAuthor)
-                            .publisher(request.getPublisher() != null ? request.getPublisher() : "")
-                            .publicationDate(pubDate)
-                            .totalPage(pages)
-                            .coverUrl(request.getCoverUrl() != null ? request.getCoverUrl() : "")
-                            .affiliateUrl("")
-                            .category(category)
-                            .build();
-                    return bookRepository.save(newBook);
-                });
+                .orElseGet(() -> bookRepository.save(newBook(request)));
 
         UserBook userBook = userBookRepository.findByUser_IdAndBook(userId, book)
-                .orElseGet(() -> {
-                    LocalDateTime startDate = LocalDateTime.now();
-                    LocalDateTime endDate = LocalDateTime.now();
-                    if (request.getStartDate() != null && !request.getStartDate().isEmpty()) {
-                        try {
-                            startDate = ClientDateTimeParser.parse(request.getStartDate());
-                        } catch (DateTimeParseException e) {
-                            // ignore — 형식이 틀리면 현재 시각
-                        }
-                    }
-                    if (request.getEndDate() != null && !request.getEndDate().isEmpty()) {
-                        try {
-                            endDate = ClientDateTimeParser.parse(request.getEndDate());
-                        } catch (DateTimeParseException e) {
-                            // ignore — 형식이 틀리면 현재 시각
-                        }
-                    }
-
-                    User user = userRepository.findById(userId)
-                            .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
-
-                    // wish 타입은 status를 none으로 강제, 그 외엔 요청값 또는 waiting 기본값
-                    String resolvedStatus;
-                    if ("wish".equals(request.getType())) {
-                        resolvedStatus = "none";
-                    } else {
-                        resolvedStatus = request.getStatus() != null ? request.getStatus() : "waiting";
-                    }
-
-                    UserBook newUserBook = UserBook.builder()
-                            .user(user)
-                            .book(book)
-                            .type(request.getType() != null ? request.getType() : "wish")
-                            .status(resolvedStatus)
-                            .readPage(0)
-                            .startDate(startDate)
-                            .endDate(endDate)
-                            .build();
-                    // 대출은 기본 반납 기한 2주 자동 설정
-                    if ("borrow".equals(newUserBook.getType())) {
-                        newUserBook.updateReturnDate(LocalDateTime.now().plusDays(14));
-                    }
-                    return userBookRepository.save(newUserBook);
-                });
+                .orElseGet(() -> userBookRepository.save(newUserBook(userId, book, request)));
 
         return userBook.getId();
+    }
+
+    /** 처음 보는 ISBN — 요청 값으로 책을 만들고 빈 쪽수·출판일·분류는 ISBN 조회로 채운다. */
+    private Book newBook(LibraryAddRequestDto request) {
+        LocalDate pubDate = parsePubDate(request.getPubDate());
+        int pages = (request.getTotalPage() != null) ? request.getTotalPage() : 0;
+        // 분류는 검색 결과에 없어 새 책이면 항상 조회한다. 국립중앙도서관 검색 결과는 쪽수가 없고
+        // 출판일도 연도뿐인 경우가 많아 같은 조회로 채운다 (YES24 상세 → ISBN 서지정보)
+        String category = null;
+        BookSearchService.IsbnLookup lookup =
+                bookSearchService.lookupByIsbn(request.getIsbn()).orElse(null);
+        if (lookup != null) {
+            if (pages == 0 && lookup.totalPage() != null) {
+                pages = lookup.totalPage();
+            }
+            if (pubDate == null) {
+                pubDate = lookup.publicationDate();
+            }
+            category = lookup.category();
+        }
+        if (pubDate == null) {
+            pubDate = UNKNOWN_PUBLICATION_DATE;
+        }
+
+        return Book.builder()
+                .isbn(request.getIsbn())
+                .title(request.getTitle() != null ? request.getTitle() : UNKNOWN)
+                .author(firstAuthor(request.getAuthor()))
+                .publisher(request.getPublisher() != null ? request.getPublisher() : "")
+                .publicationDate(pubDate)
+                .totalPage(pages)
+                .coverUrl(request.getCoverUrl() != null ? request.getCoverUrl() : "")
+                .affiliateUrl("")
+                .category(category)
+                .build();
+    }
+
+    private UserBook newUserBook(Long userId, Book book, LibraryAddRequestDto request) {
+        LocalDateTime startDate = parseClientDateTimeOrNow(request.getStartDate());
+        LocalDateTime endDate = parseClientDateTimeOrNow(request.getEndDate());
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(BadRequests.notFound("User", userId));
+
+        // wish 타입은 status를 none으로 강제, 그 외엔 요청값 또는 waiting 기본값
+        String resolvedStatus;
+        if (UserBook.TYPE_WISH.equals(request.getType())) {
+            resolvedStatus = UserBook.STATUS_NONE;
+        } else {
+            resolvedStatus = request.getStatus() != null ? request.getStatus() : UserBook.STATUS_WAITING;
+        }
+
+        UserBook newUserBook = UserBook.builder()
+                .user(user)
+                .book(book)
+                .type(request.getType() != null ? request.getType() : UserBook.TYPE_WISH)
+                .status(resolvedStatus)
+                .readPage(0)
+                .startDate(startDate)
+                .endDate(endDate)
+                .build();
+        // 대출은 기본 반납 기한 2주 자동 설정
+        if (UserBook.TYPE_BORROW.equals(newUserBook.getType())) {
+            newUserBook.updateReturnDate(defaultReturnDate());
+        }
+        return newUserBook;
+    }
+
+    /** "yyyyMMdd" 또는 "yyyy-MM-dd". 연도만 온 경우("2005") 등은 null — 호출 쪽이 ISBN 조회로 보완한다. */
+    private static LocalDate parsePubDate(String pubDate) {
+        if (pubDate == null || pubDate.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(pubDate, COMPACT_DATE);
+        } catch (DateTimeParseException e) {
+            try {
+                return LocalDate.parse(pubDate);
+            } catch (DateTimeParseException e2) {
+                return null;
+            }
+        }
+    }
+
+    /** "저자: 홍길동, 옮긴이: …" → "홍길동" (콤마 앞 첫 사람). 비어 있으면 "Unknown". */
+    private static String firstAuthor(String author) {
+        if (author == null || author.trim().isEmpty()) {
+            return UNKNOWN;
+        }
+        String[] parts = author.split(",");
+        if (parts.length == 0) { // 콤마만 있는 값
+            return UNKNOWN;
+        }
+        String firstPart = parts[0].trim();
+        return firstPart.startsWith("저자:") ? firstPart.substring(3).trim() : firstPart;
+    }
+
+    /** 비었거나 형식이 틀리면 현재 시각 */
+    private static LocalDateTime parseClientDateTimeOrNow(String value) {
+        if (value != null && !value.isEmpty()) {
+            try {
+                return ClientDateTimeParser.parse(value);
+            } catch (DateTimeParseException e) {
+                // 아래 현재 시각
+            }
+        }
+        return LocalDateTime.now();
+    }
+
+    private static LocalDateTime defaultReturnDate() {
+        return LocalDateTime.now().plusDays(UserBook.DEFAULT_BORROW_DAYS);
     }
 
     @Caching(evict = {
@@ -180,24 +194,19 @@ public class UserBookService {
     @Transactional
     public UserBookDto update(Long id, Long userId, String type, String status,
             Integer readPage, String startDateStr, String endDateStr, Integer rating, String returnDateStr) {
-        UserBook userBook = userBookRepository.findByIdWithBook(id)
-                .orElseThrow(() -> new IllegalArgumentException("UserBook not found: " + id));
-
-        if (!userBook.getUser().getId().equals(userId)) {
-            throw new IllegalArgumentException("Unauthorized");
-        }
+        UserBook userBook = findOwnedWithBook(id, userId);
 
         int previousReadPage = userBook.getReadPage();
 
         if (type != null) {
             userBook.updateType(type);
             // wish로 변경: status를 none으로 강제
-            if ("wish".equals(type)) {
-                userBook.updateStatus("none");
+            if (UserBook.TYPE_WISH.equals(type)) {
+                userBook.updateStatus(UserBook.STATUS_NONE);
             }
             // 대출로 변경: 반납일이 없고 요청에도 없으면 기본 반납 기한 2주 설정
-            if ("borrow".equals(type) && userBook.getReturnDate() == null && returnDateStr == null) {
-                userBook.updateReturnDate(LocalDateTime.now().plusDays(14));
+            if (UserBook.TYPE_BORROW.equals(type) && userBook.getReturnDate() == null && returnDateStr == null) {
+                userBook.updateReturnDate(defaultReturnDate());
             }
         }
         if (status != null) {
@@ -206,19 +215,19 @@ public class UserBookService {
 
             // 읽는중으로 새로 전환(대기/없음/중단/완독 → 읽는중)되면 시작일을 현재 시각으로 설정.
             // 프론트가 로컬에서 startDate=now 로 표시하므로 서버도 같은 규칙을 따라야 새로고침 후 값이 안 바뀐다.
-            if ("reading".equals(status)) {
-                if (!"reading".equals(previousStatus) || userBook.getStartDate() == null) {
+            if (UserBook.STATUS_READING.equals(status)) {
+                if (!UserBook.STATUS_READING.equals(previousStatus) || userBook.getStartDate() == null) {
                     userBook.updateStartDate(LocalDateTime.now());
                 }
             }
 
-            if ("completed".equals(status) || "dropped".equals(status)) {
+            if (UserBook.STATUS_COMPLETED.equals(status) || UserBook.STATUS_DROPPED.equals(status)) {
                 // 완독/중단으로 새로 전환되거나 완료일이 없을 때만 설정 (이미 완독한 책 재평가 시 완독일 보존)
                 if (!status.equals(previousStatus) || userBook.getEndDate() == null) {
                     userBook.updateEndDate(LocalDateTime.now());
                 }
                 // 완독으로 새로 전환될 때만 readPage를 totalPage로 설정 (재평가 시 사용자 readPage 보존)
-                if ("completed".equals(status) && !status.equals(previousStatus)) {
+                if (UserBook.STATUS_COMPLETED.equals(status) && !status.equals(previousStatus)) {
                     Integer totalPage = userBook.getBook().getTotalPage();
                     if (totalPage != null) {
                         userBook.updateReadPage(totalPage);
@@ -254,10 +263,8 @@ public class UserBookService {
     @Transactional
     public void delete(Long id, Long userId) {
         UserBook userBook = userBookRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("UserBook not found: " + id));
-        if (!userBook.getUser().getId().equals(userId)) {
-            throw new IllegalArgumentException("Unauthorized");
-        }
+                .orElseThrow(BadRequests.notFound("UserBook", id));
+        BadRequests.requireOwner(userBook.getUser(), userId);
         userBookRepository.deleteById(id);
     }
 
@@ -287,17 +294,15 @@ public class UserBookService {
      */
     @Transactional(readOnly = true)
     public List<UserBookDto> getUserBooksByMonth(Long userId, int year, int month) {
-        java.time.YearMonth yearMonth = java.time.YearMonth.of(year, month);
-        LocalDateTime monthStart = yearMonth.atDay(1).atStartOfDay();
-        LocalDateTime monthEnd = yearMonth.atEndOfMonth().atTime(23, 59, 59);
+        MonthRange range = MonthRange.of(year, month);
 
         // 활동 기간이 겹치는 책 (reading/completed/dropped)
-        List<UserBook> overlapping = userBookRepository.findByUser_IdAndDateOverlap(userId, monthStart, monthEnd);
+        List<UserBook> overlapping = userBookRepository.findByUser_IdAndDateOverlap(userId, range.start(), range.end());
 
         // 해당 월에 생성된 대기중 책
-        List<UserBook> waitingInMonth = userBookRepository.findByUser_IdAndWaitingInMonth(userId, monthStart, monthEnd);
+        List<UserBook> waitingInMonth = userBookRepository.findByUser_IdAndWaitingInMonth(userId, range.start(), range.end());
 
-        return java.util.stream.Stream.concat(overlapping.stream(), waitingInMonth.stream())
+        return Stream.concat(overlapping.stream(), waitingInMonth.stream())
                 .distinct()
                 .map(UserBookDto::from)
                 .collect(Collectors.toList());
@@ -310,11 +315,9 @@ public class UserBookService {
      */
     @Transactional(readOnly = true)
     public List<UserBookDto> getProgressBooks(Long userId, int year, int month) {
-        java.time.YearMonth yearMonth = java.time.YearMonth.of(year, month);
-        LocalDateTime monthStart = yearMonth.atDay(1).atStartOfDay();
-        LocalDateTime monthEnd = yearMonth.atEndOfMonth().atTime(23, 59, 59);
+        MonthRange range = MonthRange.of(year, month);
 
-        return userBookRepository.findProgressBooks(userId, monthStart, monthEnd).stream()
+        return userBookRepository.findProgressBooks(userId, range.start(), range.end()).stream()
                 .map(UserBookDto::from)
                 .collect(Collectors.toList());
     }
@@ -325,6 +328,14 @@ public class UserBookService {
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("Invalid date format: " + dateStr);
         }
+    }
+
+    /** 책까지 함께 읽은 내 서재 항목. 없으면 400 "UserBook not found", 남의 것이면 400 "Unauthorized". */
+    private UserBook findOwnedWithBook(Long id, Long userId) {
+        UserBook userBook = userBookRepository.findByIdWithBook(id)
+                .orElseThrow(BadRequests.notFound("UserBook", id));
+        BadRequests.requireOwner(userBook.getUser(), userId);
+        return userBook;
     }
 
     // ==================== 통계 메서드 ====================

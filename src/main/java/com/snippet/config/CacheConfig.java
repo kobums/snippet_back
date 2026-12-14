@@ -25,7 +25,6 @@ public class CacheConfig {
             "yearlyStats",       // 연도별 통계 캐시
             "categoryStats",     // 카테고리별 통계 캐시
             "readingInsights",   // 독서 인사이트 캐시
-            "bookDetails",       // 도서 상세 정보 캐시
             "popularBooks"       // 인기 대출 도서 캐시 (6시간 TTL)
         );
         cacheManager.setCaffeine(

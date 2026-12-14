@@ -3,6 +3,7 @@ package com.snippet.service;
 import com.snippet.dto.ReadingGoalDto;
 import com.snippet.entity.ReadingGoal;
 import com.snippet.entity.User;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.ReadingGoalRepository;
 import com.snippet.repository.UserBookRepository;
 import com.snippet.repository.UserRepository;
@@ -24,8 +25,7 @@ public class ReadingGoalService {
 
     @Transactional(readOnly = true)
     public ReadingGoalDto getGoal(Long userId, int year) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = userRepository.findById(userId).orElseThrow(BadRequests.notFound("User", userId));
 
         int target = goalRepository.findByUserAndYear(user, year)
                 .map(ReadingGoal::getTargetBooks)
@@ -36,8 +36,7 @@ public class ReadingGoalService {
     }
 
     public ReadingGoalDto setGoal(Long userId, int year, int targetBooks) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = userRepository.findById(userId).orElseThrow(BadRequests.notFound("User", userId));
 
         ReadingGoal goal = goalRepository.findByUserAndYear(user, year)
                 .orElse(null);

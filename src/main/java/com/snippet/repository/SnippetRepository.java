@@ -15,9 +15,6 @@ public interface SnippetRepository extends JpaRepository<Snippet, Long> {
 
     // ==================== JOIN FETCH 메서드 (N+1 방지) ====================
 
-    @Query("SELECT s FROM Snippet s JOIN FETCH s.book")
-    List<Snippet> findAllWithBook();
-
     // 개선된 랜덤 조회 - OFFSET 방식 (ORDER BY RAND() 대체)
     // 스와이프 카드 쿼리는 전부 공개된 밑줄(r_public)만 — 작성자가 공개를 고르지 않은 기록은 노출하지 않는다
     @Query("SELECT s FROM Snippet s JOIN FETCH s.book WHERE s.type = 'snippet' AND s.isPublic = true ORDER BY s.id")
@@ -32,29 +29,16 @@ public interface SnippetRepository extends JpaRepository<Snippet, Long> {
     @Query("SELECT COUNT(s) FROM Snippet s WHERE s.type = 'snippet' AND s.isPublic = true AND s.id NOT IN :excludeIds")
     long countSnippetCardsExcluding(@Param("excludeIds") List<Long> excludeIds);
 
-    @Query("SELECT DISTINCT s FROM Snippet s JOIN FETCH s.book WHERE s.id IN :ids")
-    List<Snippet> findByIdIn(@Param("ids") List<Long> ids);
-
-    boolean existsByBookAndText(com.snippet.entity.Book book, String text);
+    boolean existsByBookAndText(Book book, String text);
 
     @Query("SELECT s FROM Snippet s JOIN FETCH s.book WHERE s.user = :user ORDER BY s.createDate DESC")
     List<Snippet> findByUserWithBook(@Param("user") User user);
 
     @Query("SELECT s FROM Snippet s JOIN FETCH s.book WHERE s.book = :book AND s.user = :user ORDER BY s.createDate DESC")
-    List<Snippet> findByBookAndUserOrderByCreateDateDesc(@Param("book") com.snippet.entity.Book book, @Param("user") User user);
+    List<Snippet> findByBookAndUserOrderByCreateDateDesc(@Param("book") Book book, @Param("user") User user);
 
     @Query("SELECT s FROM Snippet s JOIN FETCH s.book WHERE s.book = :book AND s.user = :user AND s.type = :type ORDER BY s.createDate DESC")
-    List<Snippet> findByBookAndUserAndTypeOrderByCreateDateDesc(@Param("book") com.snippet.entity.Book book, @Param("user") User user, @Param("type") String type);
-
-    @Query("SELECT s FROM Snippet s JOIN FETCH s.book WHERE s.book = :book ORDER BY s.createDate DESC")
-    List<Snippet> findByBookOrderByCreateDateDesc(@Param("book") com.snippet.entity.Book book);
-
-    @Query("SELECT s FROM Snippet s JOIN FETCH s.book WHERE s.book = :book AND s.type = :type ORDER BY s.createDate DESC")
-    List<Snippet> findByBookAndTypeOrderByCreateDateDesc(@Param("book") com.snippet.entity.Book book, @Param("type") String type);
-
-    @Query("SELECT DISTINCT s FROM Snippet s JOIN FETCH s.book WHERE s.book IN :books AND s.type = :type AND s.createDate BETWEEN :start AND :end ORDER BY s.createDate DESC")
-    List<Snippet> findByBookInAndTypeAndCreateDateBetweenOrderByCreateDateDesc(
-            @Param("books") List<Book> books, @Param("type") String type, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+    List<Snippet> findByBookAndUserAndTypeOrderByCreateDateDesc(@Param("book") Book book, @Param("user") User user, @Param("type") String type);
 
     @Query("SELECT s FROM Snippet s JOIN FETCH s.book WHERE s.user = :user AND s.type = :type AND s.createDate BETWEEN :start AND :end ORDER BY s.createDate DESC")
     List<Snippet> findByUserAndTypeAndCreateDateBetweenOrderByCreateDateDesc(

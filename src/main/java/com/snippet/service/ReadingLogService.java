@@ -4,27 +4,30 @@ import com.snippet.dto.DailyPagesDto;
 import com.snippet.entity.ReadingLog;
 import com.snippet.entity.UserBook;
 import com.snippet.repository.ReadingLogRepository;
+import com.snippet.util.TimeZones;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneId;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class ReadingLogService {
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-
     private final ReadingLogRepository readingLogRepository;
 
     /** readPage가 실제로 바뀐 경우에만 기록. 오늘(KST) 날짜로 집계된다. */
     public void record(UserBook userBook, int fromPage, int toPage, String source) {
-        record(userBook, fromPage, toPage, source, LocalDate.now(KST));
+        record(userBook, fromPage, toPage, source, LocalDate.now(TimeZones.KST));
     }
 
     public void record(UserBook userBook, int fromPage, int toPage, String source, LocalDate logDate) {

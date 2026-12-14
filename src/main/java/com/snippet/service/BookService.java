@@ -1,6 +1,7 @@
 package com.snippet.service;
 
 import com.snippet.entity.Book;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.BookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,8 +23,7 @@ public class BookService {
 
     @Transactional(readOnly = true)
     public Book findById(Long id) {
-        return bookRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Book not found: " + id));
+        return bookRepository.findById(id).orElseThrow(BadRequests.notFound("Book", id));
     }
 
     @Transactional

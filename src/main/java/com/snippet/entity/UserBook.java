@@ -16,6 +16,20 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserBook {
 
+    /** ub_type — 소유 상태 (그 밖에 have·return) */
+    public static final String TYPE_WISH = "wish";
+    public static final String TYPE_BORROW = "borrow";
+
+    /** ub_status — 독서 상태. none은 wish 전용 */
+    public static final String STATUS_NONE = "none";
+    public static final String STATUS_WAITING = "waiting";
+    public static final String STATUS_READING = "reading";
+    public static final String STATUS_COMPLETED = "completed";
+    public static final String STATUS_DROPPED = "dropped";
+
+    /** 대출(borrow) 기본 반납 기한 (V26 백필도 같은 값) */
+    public static final int DEFAULT_BORROW_DAYS = 14;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ub_id")
@@ -61,10 +75,10 @@ public class UserBook {
         this.createDate = LocalDateTime.now();
         this.updateDate = LocalDateTime.now();
         if (this.type == null)
-            this.type = "wish";
+            this.type = TYPE_WISH;
         // wish 타입은 status를 none으로, 그 외엔 waiting 기본값
         if (this.status == null) {
-            this.status = "wish".equals(this.type) ? "none" : "waiting";
+            this.status = TYPE_WISH.equals(this.type) ? STATUS_NONE : STATUS_WAITING;
         }
         if (this.readPage == null)
             this.readPage = 0;

@@ -2,6 +2,7 @@ package com.snippet.service;
 
 import com.snippet.entity.UserBook;
 import com.snippet.repository.UserBookRepository;
+import com.snippet.util.TimeZones;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +21,7 @@ public class NotificationScheduler {
     private final FcmService fcmService;
 
     // 매일 오전 9시 실행 — 반납 기한 알림
-    @Scheduled(cron = "0 0 9 * * *", zone = "Asia/Seoul")
+    @Scheduled(cron = "0 0 9 * * *", zone = TimeZones.KST_ID)
     public void sendReturnDateReminders() {
         LocalDate today = LocalDate.now();
 

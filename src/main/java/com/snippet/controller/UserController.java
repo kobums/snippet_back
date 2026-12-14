@@ -45,17 +45,8 @@ public class UserController {
         return ResponseEntity.ok(user);
     }
 
-    @PutMapping("/{id}")
+    @RequestMapping(value = "/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
     public ResponseEntity<User> update(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @PathVariable Long id, @RequestBody Map<String, String> body) {
-        adminGuard.check(userDetails);
-        User updated = userService.update(id, body.get("email"), body.get("password"), body.get("name"));
-        return ResponseEntity.ok(updated);
-    }
-
-    @PatchMapping("/{id}")
-    public ResponseEntity<User> patch(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long id, @RequestBody Map<String, String> body) {
         adminGuard.check(userDetails);
