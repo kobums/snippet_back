@@ -5,15 +5,15 @@ import com.snippet.dto.RecordDto;
 import com.snippet.entity.Book;
 import com.snippet.entity.Snippet;
 import com.snippet.entity.User;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.BookRepository;
 import com.snippet.repository.SnippetRepository;
 import com.snippet.repository.UserRepository;
+import com.snippet.util.MonthRange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -27,8 +27,7 @@ public class RecordService {
 
     @Transactional(readOnly = true)
     public List<RecordDto> findAllByUser(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found id: " + userId));
+        User user = findUser(userId);
         return snippetRepository.findByUserWithBook(user).stream()
                 .map(RecordDto::from)
                 .collect(Collectors.toList());
@@ -36,20 +35,13 @@ public class RecordService {
 
     @Transactional(readOnly = true)
     public RecordDto findById(Long id, Long userId) {
-        Snippet record = snippetRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Record not found: " + id));
-        if (!record.getUser().getId().equals(userId)) {
-            throw new IllegalArgumentException("Unauthorized");
-        }
-        return RecordDto.from(record);
+        return RecordDto.from(findOwned(id, userId));
     }
 
     @Transactional
     public Long create(Long userId, RecordAddRequestDto requestDto) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found id: " + userId));
-        Book book = bookRepository.findById(requestDto.getBookId())
-                .orElseThrow(() -> new IllegalArgumentException("Book not found id: " + requestDto.getBookId()));
+        User user = findUser(userId);
+        Book book = findBook(requestDto.getBookId());
         validateRelatedPage(requestDto.getRelatedPage(), book);
 
         Snippet record = Snippet.builder()
@@ -67,11 +59,7 @@ public class RecordService {
 
     @Transactional
     public RecordDto update(Long id, Long userId, String type, String text, String tag, Integer relatedPage, Boolean isPublic) {
-        Snippet record = snippetRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Record not found: " + id));
-        if (!record.getUser().getId().equals(userId)) {
-            throw new IllegalArgumentException("Unauthorized");
-        }
+        Snippet record = findOwned(id, userId);
         validateRelatedPage(relatedPage, record.getBook());
         record.update(type, text, tag, relatedPage, isPublic);
         return RecordDto.from(record);
@@ -111,20 +99,33 @@ public class RecordService {
 
     @Transactional
     public void delete(Long id, Long userId) {
-        Snippet record = snippetRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Record not found: " + id));
-        if (!record.getUser().getId().equals(userId)) {
-            throw new IllegalArgumentException("Unauthorized");
-        }
+        findOwned(id, userId);
         snippetRepository.deleteById(id);
+    }
+
+    // 이 서비스의 사용자·책 not found 문구는 "… not found id: N" 이다 (응답 문구라 그대로 둔다)
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found id: " + userId));
+    }
+
+    private Book findBook(Long bookId) {
+        return bookRepository.findById(bookId)
+                .orElseThrow(() -> new IllegalArgumentException("Book not found id: " + bookId));
+    }
+
+    /** 내 기록. 없으면 400 "Record not found", 남의 것이면 400 "Unauthorized". */
+    private Snippet findOwned(Long id, Long userId) {
+        Snippet record = snippetRepository.findById(id)
+                .orElseThrow(BadRequests.notFound("Record", id));
+        BadRequests.requireOwner(record.getUser(), userId);
+        return record;
     }
 
     @Transactional(readOnly = true)
     public List<RecordDto> getRecordsByBook(Long bookId, Long userId, String type) {
-        Book book = bookRepository.findById(bookId)
-                .orElseThrow(() -> new IllegalArgumentException("Book not found id: " + bookId));
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found id: " + userId));
+        Book book = findBook(bookId);
+        User user = findUser(userId);
 
         List<Snippet> records;
         if (type != null && !type.isEmpty()) {
@@ -140,16 +141,13 @@ public class RecordService {
 
     @Transactional(readOnly = true)
     public List<RecordDto> getMonthlyRecords(Long userId, String type, int year, int month) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found id: " + userId));
+        User user = findUser(userId);
 
-        YearMonth yearMonth = YearMonth.of(year, month);
-        LocalDateTime start = yearMonth.atDay(1).atStartOfDay();
-        LocalDateTime end = yearMonth.atEndOfMonth().atTime(23, 59, 59);
+        MonthRange range = MonthRange.of(year, month);
 
         List<Snippet> records = (type != null && !type.isBlank())
-                ? snippetRepository.findByUserAndTypeAndCreateDateBetweenOrderByCreateDateDesc(user, type, start, end)
-                : snippetRepository.findByUserAndCreateDateBetweenOrderByCreateDateDesc(user, start, end);
+                ? snippetRepository.findByUserAndTypeAndCreateDateBetweenOrderByCreateDateDesc(user, type, range.start(), range.end())
+                : snippetRepository.findByUserAndCreateDateBetweenOrderByCreateDateDesc(user, range.start(), range.end());
 
         return records.stream()
                 .map(RecordDto::from)

@@ -9,6 +9,7 @@ import com.snippet.entity.ReadingLog;
 import com.snippet.entity.ReadingSession;
 import com.snippet.entity.User;
 import com.snippet.entity.UserBook;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.ReadingSessionRepository;
 import com.snippet.repository.UserBookRepository;
 import com.snippet.repository.UserRepository;
@@ -33,16 +34,13 @@ public class ReadingSessionService {
     private final ReadingLogService readingLogService;
 
     public Long create(Long userId, ReadingSessionAddRequestDto dto) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = findUser(userId);
 
         UserBook userBook = userBookRepository.findByIdWithBook(dto.getUserBookId())
-                .orElseThrow(() -> new IllegalArgumentException("UserBook not found: " + dto.getUserBookId()));
+                .orElseThrow(BadRequests.notFound("UserBook", dto.getUserBookId()));
 
         // 남의 서재 항목에 세션을 붙여 readPage를 밀어올리는 것을 차단
-        if (!userBook.getUser().getId().equals(userId)) {
-            throw new IllegalArgumentException("Unauthorized");
-        }
+        BadRequests.requireOwner(userBook.getUser(), userId);
 
         Book book = userBook.getBook();
 
@@ -67,8 +65,7 @@ public class ReadingSessionService {
 
     @Transactional(readOnly = true)
     public List<ReadingSessionDto> getByBook(Long userId, Long userBookId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = findUser(userId);
         return sessionRepository.findByUserAndUserBookIdWithBook(user, userBookId)
                 .stream()
                 .map(ReadingSessionDto::from)
@@ -77,8 +74,7 @@ public class ReadingSessionService {
 
     @Transactional(readOnly = true)
     public List<ReadingSessionDto> getAll(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = findUser(userId);
         return sessionRepository.findAllByUser(user)
                 .stream()
                 .map(ReadingSessionDto::from)
@@ -87,15 +83,13 @@ public class ReadingSessionService {
 
     @Transactional(readOnly = true)
     public ReadingSessionStatsDto getStats(Long userId, Long userBookId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = findUser(userId);
         return sessionRepository.getStatsByUserAndUserBookId(user, userBookId);
     }
 
     @Transactional(readOnly = true)
     public StreakDto getStreak(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = findUser(userId);
 
         // 타이머 세션 날짜 + 페이지를 직접 수정해 읽은 날짜 (최신순, 중복 제거)
         Set<LocalDate> dateSet = new TreeSet<>(Comparator.reverseOrder());
@@ -137,5 +131,9 @@ public class ReadingSessionService {
 
         String lastReadDate = latest.toString();
         return new StreakDto(current, Math.max(max, current), lastReadDate);
+    }
+
+    private User findUser(Long userId) {
+        return userRepository.findById(userId).orElseThrow(BadRequests.notFound("User", userId));
     }
 }

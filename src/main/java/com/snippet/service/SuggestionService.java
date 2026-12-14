@@ -5,6 +5,7 @@ import com.snippet.dto.SuggestionAdminDto;
 import com.snippet.dto.SuggestionDto;
 import com.snippet.entity.Suggestion;
 import com.snippet.entity.User;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.SuggestionRepository;
 import com.snippet.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +25,7 @@ public class SuggestionService {
 
     @Transactional
     public SuggestionDto create(Long userId, SuggestionAddRequestDto dto) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = userRepository.findById(userId).orElseThrow(BadRequests.notFound("User", userId));
         Suggestion suggestion = Suggestion.builder()
                 .user(user)
                 .category(dto.getCategory())
@@ -37,8 +37,7 @@ public class SuggestionService {
 
     @Transactional(readOnly = true)
     public List<SuggestionDto> findByUser(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        User user = userRepository.findById(userId).orElseThrow(BadRequests.notFound("User", userId));
         return suggestionRepository.findByUserOrderByCreateDateDesc(user).stream()
                 .map(SuggestionDto::from)
                 .collect(Collectors.toList());
@@ -60,8 +59,8 @@ public class SuggestionService {
             throw new IllegalArgumentException("답변 내용을 입력해주세요.");
         }
         Suggestion suggestion = suggestionRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Suggestion not found: " + id));
-        suggestion.answer(answer, (status != null && !status.isBlank()) ? status : "COMPLETED");
+                .orElseThrow(BadRequests.notFound("Suggestion", id));
+        suggestion.answer(answer, (status != null && !status.isBlank()) ? status : Suggestion.STATUS_COMPLETED);
 
         User user = suggestion.getUser();
         if (user != null) {

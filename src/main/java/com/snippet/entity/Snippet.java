@@ -15,6 +15,9 @@ import java.time.LocalDateTime;
 public class Snippet { // Renaming to ReadingRecord might break existing code, keeping Snippet for now
                        // but modifying columns
 
+    /** r_type — 밑줄. 스와이프 카드에 공개할 수 있는 유일한 유형 (그 밖에 diary·review) */
+    public static final String TYPE_SNIPPET = "snippet";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "r_id")
@@ -54,7 +57,7 @@ public class Snippet { // Renaming to ReadingRecord might break existing code, k
     protected void onCreate() {
         this.createDate = LocalDateTime.now();
         if (this.type == null) {
-            this.type = "snippet";
+            this.type = TYPE_SNIPPET;
         }
     }
 
@@ -67,7 +70,7 @@ public class Snippet { // Renaming to ReadingRecord might break existing code, k
         this.tag = tag;
         this.relatedPage = relatedPage;
         // type 이 비면 @PrePersist 가 snippet 으로 채운다
-        this.isPublic = isPublic && (type == null || "snippet".equals(type));
+        this.isPublic = isPublic && (type == null || TYPE_SNIPPET.equals(type));
     }
 
     public void update(String type, String text, String tag, Integer relatedPage, Boolean isPublic) {
@@ -77,6 +80,6 @@ public class Snippet { // Renaming to ReadingRecord might break existing code, k
         if (relatedPage != null) this.relatedPage = relatedPage;
         if (isPublic != null) this.isPublic = isPublic;
         // 공개는 밑줄만 — 일기·리뷰로 바꾸면 카드에서 내린다
-        if (!"snippet".equals(this.type)) this.isPublic = false;
+        if (!TYPE_SNIPPET.equals(this.type)) this.isPublic = false;
     }
 }

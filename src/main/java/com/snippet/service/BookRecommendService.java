@@ -2,7 +2,7 @@ package com.snippet.service;
 
 import com.snippet.dto.BookRecommendDto;
 import com.snippet.entity.Book;
-import com.snippet.entity.User;
+import com.snippet.exception.BadRequests;
 import com.snippet.repository.BookRepository;
 import com.snippet.repository.UserBookRepository;
 import com.snippet.repository.UserRepository;
@@ -24,8 +24,8 @@ public class BookRecommendService {
     private final UserRepository userRepository;
 
     public List<BookRecommendDto> getRecommendations(Long userId, int limit) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        // 없는 사용자면 400 (기존 동작 유지)
+        userRepository.findById(userId).orElseThrow(BadRequests.notFound("User", userId));
 
         // 사용자가 이미 서재에 가진 책 ID 목록
         List<Long> ownedIds = userBookRepository.findBookIdsByUserId(userId);
@@ -63,19 +63,15 @@ public class BookRecommendService {
         return results;
     }
 
+    /** 서재에 많이 담긴 카테고리 상위 3개 (책 수 내림차순). */
     private List<String> buildPreferredCategories(Long userId) {
-        // 카테고리별 점수: 완독=2점, 별점 4~5=보너스 2점
-        List<Object[]> categoryData = userBookRepository.findCategoriesByUserId(userId)
+        return userBookRepository.findCategoriesByUserId(userId)
                 .stream()
                 .filter(Objects::nonNull)
                 .collect(Collectors.groupingBy(c -> c, Collectors.summingInt(c -> 1)))
                 .entrySet().stream()
                 .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
-                .map(e -> new Object[]{e.getKey(), e.getValue()})
-                .collect(Collectors.toList());
-
-        return categoryData.stream()
-                .map(row -> (String) row[0])
+                .map(Map.Entry::getKey)
                 .limit(3)
                 .collect(Collectors.toList());
     }
