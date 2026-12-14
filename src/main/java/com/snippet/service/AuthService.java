@@ -3,9 +3,9 @@ package com.snippet.service;
 import com.snippet.dto.auth.AuthDto;
 import com.snippet.entity.RefreshToken;
 import com.snippet.entity.User;
+import com.snippet.exception.TooManyAttemptsException;
 import com.snippet.repository.RefreshTokenRepository;
 import com.snippet.repository.UserRepository;
-import com.snippet.exception.TooManyAttemptsException;
 import com.snippet.security.AdminGuard;
 import com.snippet.security.EmailCodeSendLimiter;
 import com.snippet.security.JwtTokenProvider;
@@ -35,6 +35,9 @@ public class AuthService {
     private final long refreshTokenValidityTime;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    /** 인증코드 유효 시간 — 안내 메일 문구("10분간 유효")와 같아야 한다 */
+    private static final int VERIFICATION_CODE_EXPIRY_MINUTES = 10;
 
     /** 이메일 없음/비밀번호 불일치를 구분하지 않는다 (가입 여부 노출 방지) */
     static final String INVALID_CREDENTIALS_MESSAGE = "이메일 또는 비밀번호가 올바르지 않습니다.";
@@ -92,7 +95,7 @@ public class AuthService {
             return;
         }
         String code = generateCode();
-        verificationStore.save(email, code, 10);
+        verificationStore.save(email, code, VERIFICATION_CODE_EXPIRY_MINUTES);
         emailService.sendVerificationCode(email, code);
     }
 
@@ -121,11 +124,7 @@ public class AuthService {
         User savedUser = userRepository.save(user);
         verificationStore.remove(request.getEmail());
 
-        String token = jwtTokenProvider.createToken(savedUser.getEmail());
-        String refreshToken = issueRefreshToken(savedUser);
-
-        return new AuthDto.AuthResponse(savedUser.getId(), savedUser.getEmail(), savedUser.getName(), token, refreshToken,
-                adminGuard.isAdminEmail(savedUser.getEmail()));
+        return issueTokens(savedUser);
     }
 
     @Transactional
@@ -155,11 +154,7 @@ public class AuthService {
         // 만료된 세션 행 정리 (기회적 cleanup)
         refreshTokenRepository.deleteByUserAndExpireDateBefore(user, LocalDateTime.now());
 
-        String token = jwtTokenProvider.createToken(user.getEmail());
-        String refreshToken = issueRefreshToken(user);
-
-        return new AuthDto.AuthResponse(user.getId(), user.getEmail(), user.getName(), token, refreshToken,
-                adminGuard.isAdminEmail(user.getEmail()));
+        return issueTokens(user);
     }
 
     @Transactional(readOnly = true)
@@ -168,8 +163,7 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 사용자입니다."));
         // 리프레시 토큰은 기기별로 발급되므로 조회 응답에 포함하지 않는다.
-        return new AuthDto.AuthResponse(user.getId(), user.getEmail(), user.getName(), token, null,
-                adminGuard.isAdminEmail(user.getEmail()));
+        return authResponse(user, token, null);
     }
 
     /**
@@ -189,7 +183,7 @@ public class AuthService {
 
         User user = refreshToken.getUser();
         String newAccessToken = jwtTokenProvider.createToken(user.getEmail());
-        refreshToken.extendExpiry(LocalDateTime.now().plusSeconds(refreshTokenValidityTime / 1000));
+        refreshToken.extendExpiry(refreshTokenExpiry());
 
         return new AuthDto.RefreshResponse(newAccessToken, refreshToken.getToken());
     }
@@ -202,6 +196,23 @@ public class AuthService {
         userRepository.delete(user);
     }
 
+    /** 가입·로그인 응답 — access token과 이 기기용 리프레시 토큰을 새로 발급한다. */
+    private AuthDto.AuthResponse issueTokens(User user) {
+        String token = jwtTokenProvider.createToken(user.getEmail());
+        String refreshToken = issueRefreshToken(user);
+        return authResponse(user, token, refreshToken);
+    }
+
+    private AuthDto.AuthResponse authResponse(User user, String token, String refreshToken) {
+        return new AuthDto.AuthResponse(user.getId(), user.getEmail(), user.getName(), token, refreshToken,
+                adminGuard.isAdminEmail(user.getEmail()));
+    }
+
+    /** 리프레시 토큰 만료 시각 — 발급·갱신 모두 지금부터 유효 기간만큼 */
+    private LocalDateTime refreshTokenExpiry() {
+        return LocalDateTime.now().plusSeconds(refreshTokenValidityTime / 1000);
+    }
+
     /** 기기(세션)별 리프레시 토큰 발급 — 불투명 랜덤 문자열, 만료는 DB로 관리 */
     private String issueRefreshToken(User user) {
         byte[] bytes = new byte[48];
@@ -211,7 +222,7 @@ public class AuthService {
         refreshTokenRepository.save(RefreshToken.builder()
                 .user(user)
                 .token(token)
-                .expireDate(LocalDateTime.now().plusSeconds(refreshTokenValidityTime / 1000))
+                .expireDate(refreshTokenExpiry())
                 .build());
 
         return token;
@@ -229,8 +240,7 @@ public class AuthService {
     }
 
     private String generateCode() {
-        SecureRandom random = new SecureRandom();
-        int code = 100000 + random.nextInt(900000);
+        int code = 100000 + SECURE_RANDOM.nextInt(900000);
         return String.valueOf(code);
     }
 }
