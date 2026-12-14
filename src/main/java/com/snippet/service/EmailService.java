@@ -14,18 +14,7 @@ public class EmailService {
     private final JavaMailSender mailSender;
 
     public void sendVerificationCode(String toEmail, String code) {
-        try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
-
-            helper.setTo(toEmail);
-            helper.setSubject("[Snippet] 이메일 인증 코드");
-            helper.setText(buildEmailBody(code), true);
-
-            mailSender.send(message);
-        } catch (Exception e) {
-            throw new RuntimeException("이메일 발송에 실패했습니다: " + e.getMessage());
-        }
+        send(toEmail, "[Snippet] 이메일 인증 코드", buildEmailBody(code));
     }
 
     /**
@@ -33,13 +22,18 @@ public class EmailService {
      * API 응답은 신규 가입과 똑같이 200이라(가입 여부 노출 방지), 실제 메일 주인은 이 메일로 상황을 알게 된다.
      */
     public void sendAlreadyRegisteredNotice(String toEmail) {
+        send(toEmail, "[Snippet] 이미 가입된 이메일입니다", buildAlreadyRegisteredBody());
+    }
+
+    /** UTF-8 HTML 메일 한 통 */
+    private void send(String toEmail, String subject, String html) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
 
             helper.setTo(toEmail);
-            helper.setSubject("[Snippet] 이미 가입된 이메일입니다");
-            helper.setText(buildAlreadyRegisteredBody(), true);
+            helper.setSubject(subject);
+            helper.setText(html, true);
 
             mailSender.send(message);
         } catch (Exception e) {
