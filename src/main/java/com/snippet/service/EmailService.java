@@ -1,6 +1,7 @@
 package com.snippet.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,13 @@ import jakarta.mail.internet.MimeMessage;
 public class EmailService {
 
     private final JavaMailSender mailSender;
+
+    /**
+     * 보내는 사람 주소(MAIL_FROM). 비우면 SMTP 로그인 계정(MAIL_USERNAME)으로 나간다.
+     * Gmail SMTP 는 그 계정에 '보내기 주소'로 등록된 주소만 받아 준다.
+     */
+    @Value("${app.mail.from:}")
+    private String from;
 
     public void sendVerificationCode(String toEmail, String code) {
         send(toEmail, "[Snippet] 이메일 인증 코드", buildEmailBody(code));
@@ -31,6 +39,9 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
 
+            if (from != null && !from.isBlank()) {
+                helper.setFrom(from);
+            }
             helper.setTo(toEmail);
             helper.setSubject(subject);
             helper.setText(html, true);

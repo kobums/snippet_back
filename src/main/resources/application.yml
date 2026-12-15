@@ -55,6 +55,11 @@ spring:
           starttls:
             enable: true
 
+app:
+  mail:
+    # 보내는 사람 주소. 비우면 MAIL_USERNAME 으로 보낸다
+    from: ${MAIL_FROM:}
+
 affiliate:
   kyobo:
     partner-id: ${KYOBO_PARTNER_ID:}
